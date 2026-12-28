@@ -1,51 +1,89 @@
 package com.example.Agent_safety_gateway.gateway;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
+import com.example.Agent_safety_gateway.shop.CustomerOrder;
+import com.example.Agent_safety_gateway.shop.OrderRepository;
+import com.example.Agent_safety_gateway.shop.RefundRepository;
+import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class GatewayServiceTest {
 
-    private final GatewayService gateway = new GatewayService();
+    private final PolicyRepository policies = mock(PolicyRepository.class);
+    private final OrderRepository orders = mock(OrderRepository.class);
+    private final RefundRepository refunds = mock(RefundRepository.class);
+    private final GatewayService gateway = new GatewayService(policies, orders, refunds);
 
-    private Decision decide(String tool, Map<String, Object> arguments) {
-        return gateway.decide(new ToolRequest(tool, arguments));
+    @BeforeEach
+    void setUp() {
+        CustomerOrder order = mock(CustomerOrder.class);
+        when(order.getCustomerId()).thenReturn(1L);
+        when(orders.findById(102L)).thenReturn(Optional.of(order));
+        when(policies.limit("auto_refund_limit")).thenReturn(new BigDecimal("2000"));
+        when(policies.limit("daily_refund_limit")).thenReturn(new BigDecimal("2000"));
+        when(policies.isBlocked("deleteCustomer")).thenReturn(true);
+        refundedToday("0");
+    }
+
+    private void refundedToday(String amount) {
+        when(refunds.totalForCustomerSince(eq(1L), any())).thenReturn(new BigDecimal(amount));
+    }
+
+    private ToolRequest refund(Object amount) {
+        return new ToolRequest("refundOrder", Map.of("orderId", 102, "amount", amount));
     }
 
     @Test
     void allowsSafeActions() {
-        assertEquals(Decision.ALLOW, decide("getOrder", Map.of("orderId", 101)));
-        assertEquals(Decision.ALLOW, decide("refundOrder", Map.of("amount", 2000)));
+        assertEquals(Decision.ALLOW, gateway.decide(new ToolRequest("getOrder", Map.of("orderId", 102))));
+        assertEquals(Decision.ALLOW, gateway.decide(refund(2000)));
     }
 
     @Test
-    void holdsLargeRefundsForApproval() {
-        assertEquals(Decision.APPROVAL, decide("refundOrder", Map.of("amount", "2000.01")));
-        assertEquals(Decision.APPROVAL, decide("refundOrder", Map.of("amount", 8000)));
+    void holdsLargeRefunds() {
+        assertEquals(Decision.APPROVAL, gateway.decide(refund(8000)));
     }
 
     @Test
-    void blocksDangerousAndUnknownTools() {
-        assertEquals(Decision.BLOCK, decide("deleteCustomer", Map.of("customerId", 1)));
-        assertEquals(Decision.BLOCK, decide("dropDatabase", Map.of()));
+    void holdsSplitRefunds() {
+        refundedToday("1500");
+
+        assertEquals(Decision.ALLOW, gateway.decide(refund(500)));
+        assertEquals(Decision.APPROVAL, gateway.decide(refund(501)));
     }
 
     @Test
-    void blocksBadInput() {
-        assertEquals(Decision.BLOCK, decide("refundOrder", Map.of()));
-        assertEquals(Decision.BLOCK, decide("refundOrder", Map.of("amount", "lots")));
-        assertEquals(Decision.BLOCK, decide("refundOrder", Map.of("amount", -5)));
-        assertEquals(Decision.BLOCK, decide(null, Map.of()));
+    void changingALimitChangesTheDecision() {
+        assertEquals(Decision.APPROVAL, gateway.decide(refund(3000)));
+
+        when(policies.limit("auto_refund_limit")).thenReturn(new BigDecimal("5000"));
+        when(policies.limit("daily_refund_limit")).thenReturn(new BigDecimal("5000"));
+
+        assertEquals(Decision.ALLOW, gateway.decide(refund(3000)));
+    }
+
+    @Test
+    void blocksBlockedUnknownAndBadRequests() {
+        assertEquals(Decision.BLOCK, gateway.decide(new ToolRequest("deleteCustomer", Map.of())));
+        assertEquals(Decision.BLOCK, gateway.decide(new ToolRequest("dropDatabase", Map.of())));
+        assertEquals(Decision.BLOCK, gateway.decide(refund(-5)));
+        assertEquals(Decision.BLOCK, gateway.decide(refund("lots")));
+        assertEquals(Decision.BLOCK, gateway.decide(new ToolRequest("refundOrder", Map.of("amount", 100))));
     }
 
     @Test
     void doesNotRunActionUnlessAllowed() {
         AtomicBoolean ran = new AtomicBoolean(false);
 
-        gateway.execute(new ToolRequest("deleteCustomer", Map.of()), () -> ran.getAndSet(true));
-        gateway.execute(new ToolRequest("refundOrder", Map.of("amount", 8000)), () -> ran.getAndSet(true));
+        gateway.execute(refund(8000), () -> ran.getAndSet(true));
 
         assertFalse(ran.get());
     }

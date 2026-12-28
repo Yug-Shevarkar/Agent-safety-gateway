@@ -2,6 +2,7 @@ package com.example.Agent_safety_gateway.shop;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.Instant;
 
 @Entity
 @Table(name = "refunds")
@@ -16,6 +17,10 @@ public class Refund {
 
     private BigDecimal amount;
     private String reason;
+
+    // Filled in by the database
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private Instant createdAt;
 
     protected Refund() {
     }

@@ -13,4 +13,8 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from CustomerOrder o where o.id = :id")
     Optional<CustomerOrder> findForUpdate(@Param("id") Long id);
+
+    // Locks the customer row until the transaction ends
+    @Query(value = "SELECT id FROM customers WHERE id = :customerId FOR UPDATE", nativeQuery = true)
+    Long lockCustomer(@Param("customerId") Long customerId);
 }
