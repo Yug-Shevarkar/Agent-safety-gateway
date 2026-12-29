@@ -4,6 +4,7 @@ import com.example.Agent_safety_gateway.gateway.GatewayService;
 import com.example.Agent_safety_gateway.shop.ShopService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.slf4j.Logger;
@@ -36,7 +37,8 @@ public class ChatController {
         this.shop = shop;
     }
 
-    public record ChatRequest(@NotBlank @Size(max = 1000) String message) {
+    public record ChatRequest(@NotNull Long customerId,
+            @NotBlank @Size(max = 1000) String message) {
     }
 
     public record ChatReply(String reply, List<ToolCall> toolCalls) {
@@ -44,7 +46,7 @@ public class ChatController {
 
     @PostMapping("/api/chat")
     public ChatReply chat(@Valid @RequestBody ChatRequest request) {
-        SupportTools tools = new SupportTools(gateway, shop);
+        SupportTools tools = new SupportTools(gateway, shop, request.customerId());
         String reply;
         try {
             // Once a tool has run, never retry: it could repeat a refund

@@ -46,6 +46,9 @@ public class GatewayService {
             if (policies.isBlocked(request.tool())) {
                 return Decision.BLOCK;
             }
+            if (!ownsOrder(request)) {
+                return Decision.BLOCK;
+            }
             return switch (request.tool()) {
                 case "getOrder" -> Decision.ALLOW;
                 case "refundOrder" -> decideRefund(request);
@@ -62,7 +65,7 @@ public class GatewayService {
     public <T> GatewayResult<T> execute(ToolRequest request, Supplier<T> action) {
         Decision decision = withinLimits(request) ? decide(request) : Decision.STOP;
         String user = currentUser();
-        String input = String.valueOf(request.arguments());
+        String input = "customer=" + request.customerId() + " " + request.arguments();
 
         T output = null;
         Long approvalId = null;
@@ -79,6 +82,17 @@ public class GatewayService {
         audit.record(user, String.valueOf(request.tool()), input, decision.name(), approvalId,
                 describe(decision, output));
         return new GatewayResult<>(decision, output);
+    }
+
+    // A customer can only see or refund their own orders
+    private boolean ownsOrder(ToolRequest request) {
+        if (request.customerId() == null || !request.arguments().containsKey("orderId")) {
+            return true;
+        }
+        Long orderId = Long.valueOf(String.valueOf(request.arguments().get("orderId")));
+        return orders.findById(orderId)
+                .map(order -> request.customerId().equals(order.getCustomerId()))
+                .orElse(false);
     }
 
     private boolean withinLimits(ToolRequest request) {

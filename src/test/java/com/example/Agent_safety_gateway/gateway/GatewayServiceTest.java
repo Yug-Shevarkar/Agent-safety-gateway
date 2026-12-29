@@ -109,7 +109,15 @@ class GatewayServiceTest {
     void logsBlockedCalls() {
         gateway.execute(new ToolRequest("deleteCustomer", Map.of()), () -> null);
 
-        verify(audit).record("anonymous", "deleteCustomer", "{}", "BLOCK", null, "Not run");
+        verify(audit).record("anonymous", "deleteCustomer", "customer=null {}", "BLOCK", null, "Not run");
+    }
+
+    @Test
+    void blocksAnotherCustomersOrder() {
+        Map<String, Object> order = Map.of("orderId", 102);
+
+        assertEquals(Decision.ALLOW, gateway.decide(new ToolRequest("getOrder", order, 1L)));
+        assertEquals(Decision.BLOCK, gateway.decide(new ToolRequest("getOrder", order, 2L)));
     }
 
     @Test

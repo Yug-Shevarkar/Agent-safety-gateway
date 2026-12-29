@@ -21,9 +21,11 @@ public class SupportTools {
 
     private final GatewayService gateway;
     private final ShopService shop;
+    private final Long customerId;
     private final List<ToolCall> calls = new ArrayList<>();
 
-    public SupportTools(GatewayService gateway, ShopService shop) {
+    public SupportTools(GatewayService gateway, ShopService shop, Long customerId) {
+        this.customerId = customerId;
         this.gateway = gateway;
         this.shop = shop;
     }
@@ -55,7 +57,7 @@ public class SupportTools {
 
     private ToolResult run(String tool, Map<String, Object> arguments, Supplier<Object> action) {
         try {
-            GatewayResult<Object> result = gateway.execute(new ToolRequest(tool, arguments), action);
+            GatewayResult<Object> result = gateway.execute(new ToolRequest(tool, arguments, customerId), action);
             calls.add(new ToolCall(tool, result.decision().name()));
             return new ToolResult(result.decision().name(), result.output(), message(result.decision()));
         } catch (RuntimeException e) {

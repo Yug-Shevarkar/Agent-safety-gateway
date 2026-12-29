@@ -15,7 +15,7 @@ class SupportToolsTest {
 
     private final GatewayService gateway = mock(GatewayService.class);
     private final ShopService shop = mock(ShopService.class);
-    private final SupportTools tools = new SupportTools(gateway, shop);
+    private final SupportTools tools = new SupportTools(gateway, shop, 1L);
 
     @Test
     void heldRefundNeverReachesTheShop() {
