@@ -9,9 +9,34 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U gateway -d gateway"]
+      interval: 3s
+      retries: 20
   redis:
     image: redis:8
     ports:
       - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+  app:
+    # Starts only with "--profile app", so you can still run the app from your IDE
+    profiles: ["app"]
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
+      SPRING_DATA_REDIS_HOST: redis
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      AGENT_PASSWORD: ${AGENT_PASSWORD:-agent123}
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:-manager123}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 volumes:
   pgdata:
