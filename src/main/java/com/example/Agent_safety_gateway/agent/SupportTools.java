@@ -69,6 +69,7 @@ public class SupportTools {
             case ALLOW -> "Done";
             case APPROVAL -> "Not done. Saved for a manager to approve";
             case BLOCK -> "Not done. This action is not allowed";
+            case STOP -> "Not done. Too many calls. Stop and do not try again";
         };
     }
 }

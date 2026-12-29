@@ -1,6 +1,7 @@
 package com.example.Agent_safety_gateway.gateway;
 
 import com.example.Agent_safety_gateway.approval.ApprovalRepository;
+import com.example.Agent_safety_gateway.limits.CallLimiter;
 import com.example.Agent_safety_gateway.shop.CustomerOrder;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
 import com.example.Agent_safety_gateway.shop.RefundRepository;
@@ -22,9 +23,11 @@ public class GatewayService {
     private final RefundRepository refunds;
 
     private final ApprovalRepository approvals;
+    private final CallLimiter limiter;
 
     public GatewayService(PolicyRepository policies, OrderRepository orders, RefundRepository refunds,
-            ApprovalRepository approvals) {
+            ApprovalRepository approvals, CallLimiter limiter) {
+        this.limiter = limiter;
         this.approvals = approvals;
         this.policies = policies;
         this.orders = orders;
@@ -51,12 +54,21 @@ public class GatewayService {
     // One transaction: the lock is held while we check AND while the action runs
     @Transactional
     public <T> GatewayResult<T> execute(ToolRequest request, Supplier<T> action) {
-        Decision decision = decide(request);
+        Decision decision = withinLimits(request) ? decide(request) : Decision.STOP;
         T output = decision == Decision.ALLOW ? action.get() : null;
         if (decision == Decision.APPROVAL) {
             save(request);
         }
         return new GatewayResult<>(decision, output);
+    }
+
+    private boolean withinLimits(ToolRequest request) {
+        try {
+            return limiter.allow(request.tool(), request.arguments());
+        } catch (RuntimeException e) {
+            // Fail closed: if Redis is down, nothing runs
+            return false;
+        }
     }
 
     private void save(ToolRequest request) {

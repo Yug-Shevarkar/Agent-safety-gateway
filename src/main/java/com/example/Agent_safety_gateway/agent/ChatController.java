@@ -6,10 +6,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class ChatController {
@@ -19,6 +23,8 @@ public class ChatController {
             Use the tools to look up orders and give refunds. Never invent order details.
             Report each tool result honestly. If a result says "Not done", tell the customer it was not done.
             """;
+
+    private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
     private final ChatClient chat;
     private final GatewayService gateway;
@@ -39,12 +45,26 @@ public class ChatController {
     @PostMapping("/api/chat")
     public ChatReply chat(@Valid @RequestBody ChatRequest request) {
         SupportTools tools = new SupportTools(gateway, shop);
-        String reply = chat.prompt()
-                .system(INSTRUCTIONS)
-                .user(request.message())
-                .tools(tools)
-                .call()
-                .content();
+        String reply;
+        try {
+            // Once a tool has run, never retry: it could repeat a refund
+            reply = ModelRetry.call(() -> chat.prompt()
+                    .system(INSTRUCTIONS)
+                    .user(request.message())
+                    .tools(tools)
+                    .call()
+                    .content(), () -> tools.calls().isEmpty(), 2000);
+        } catch (RuntimeException e) {
+            if (!tools.calls().isEmpty()) {
+                log.warn("Model failed after a tool call", e);
+                reply = "The reply could not be completed. Check toolCalls before asking again.";
+            } else if (ModelRetry.isRateLimit(e)) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "The AI model is busy. Try again in a minute");
+            } else {
+                throw e;
+            }
+        }
         return new ChatReply(reply, tools.calls());
     }
 }

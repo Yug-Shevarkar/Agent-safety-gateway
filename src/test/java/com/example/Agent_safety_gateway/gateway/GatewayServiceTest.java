@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.example.Agent_safety_gateway.approval.ApprovalRepository;
+import com.example.Agent_safety_gateway.limits.CallLimiter;
 import com.example.Agent_safety_gateway.shop.CustomerOrder;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
 import com.example.Agent_safety_gateway.shop.RefundRepository;
@@ -22,7 +23,9 @@ class GatewayServiceTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final RefundRepository refunds = mock(RefundRepository.class);
     private final ApprovalRepository approvals = mock(ApprovalRepository.class);
-    private final GatewayService gateway = new GatewayService(policies, orders, refunds, approvals);
+    private final CallLimiter limiter = mock(CallLimiter.class);
+    private final GatewayService gateway =
+            new GatewayService(policies, orders, refunds, approvals, limiter);
 
     @BeforeEach
     void setUp() {
@@ -33,6 +36,7 @@ class GatewayServiceTest {
         when(policies.limit("daily_refund_limit")).thenReturn(new BigDecimal("2000"));
         when(policies.isBlocked("deleteCustomer")).thenReturn(true);
         refundedToday("0");
+        when(limiter.allow(any(), any())).thenReturn(true);
     }
 
     private void refundedToday(String amount) {
@@ -86,6 +90,17 @@ class GatewayServiceTest {
         gateway.execute(refund(8000), () -> null);
 
         verify(approvals).create(102L, new BigDecimal("8000"), "No reason given");
+    }
+
+    @Test
+    void stopsWhenOverTheLimit() {
+        when(limiter.allow(any(), any())).thenReturn(false);
+        AtomicBoolean ran = new AtomicBoolean(false);
+
+        GatewayResult<Boolean> result = gateway.execute(refund(100), () -> ran.getAndSet(true));
+
+        assertEquals(Decision.STOP, result.decision());
+        assertFalse(ran.get());
     }
 
     @Test
