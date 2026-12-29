@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.example.Agent_safety_gateway.approval.ApprovalRepository;
+import com.example.Agent_safety_gateway.audit.AuditRepository;
 import com.example.Agent_safety_gateway.limits.CallLimiter;
 import com.example.Agent_safety_gateway.shop.CustomerOrder;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
@@ -24,8 +25,9 @@ class GatewayServiceTest {
     private final RefundRepository refunds = mock(RefundRepository.class);
     private final ApprovalRepository approvals = mock(ApprovalRepository.class);
     private final CallLimiter limiter = mock(CallLimiter.class);
+    private final AuditRepository audit = mock(AuditRepository.class);
     private final GatewayService gateway =
-            new GatewayService(policies, orders, refunds, approvals, limiter);
+            new GatewayService(policies, orders, refunds, approvals, limiter, audit);
 
     @BeforeEach
     void setUp() {
@@ -101,6 +103,13 @@ class GatewayServiceTest {
 
         assertEquals(Decision.STOP, result.decision());
         assertFalse(ran.get());
+    }
+
+    @Test
+    void logsBlockedCalls() {
+        gateway.execute(new ToolRequest("deleteCustomer", Map.of()), () -> null);
+
+        verify(audit).record("anonymous", "deleteCustomer", "{}", "BLOCK", null, "Not run");
     }
 
     @Test

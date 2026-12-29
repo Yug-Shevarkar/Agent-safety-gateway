@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.example.Agent_safety_gateway.audit.AuditRepository;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
 import com.example.Agent_safety_gateway.shop.ShopService;
 import java.math.BigDecimal;
@@ -15,7 +16,8 @@ class ApprovalServiceTest {
     private final ApprovalRepository approvals = mock(ApprovalRepository.class);
     private final ShopService shop = mock(ShopService.class);
     private final ApprovalService service =
-            new ApprovalService(approvals, shop, mock(OrderRepository.class));
+            new ApprovalService(approvals, shop, mock(OrderRepository.class),
+                    mock(AuditRepository.class));
 
     @Test
     void approvingTwiceRefundsOnce() {

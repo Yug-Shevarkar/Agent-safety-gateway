@@ -14,9 +14,10 @@ public class ApprovalRepository {
         this.jdbc = jdbc;
     }
 
-    public void create(Long orderId, BigDecimal amount, String reason) {
-        jdbc.update("INSERT INTO approvals (order_id, amount, reason) VALUES (?, ?, ?)",
-                orderId, amount, reason);
+    public Long create(Long orderId, BigDecimal amount, String reason) {
+        return jdbc.queryForObject(
+                "INSERT INTO approvals (order_id, amount, reason) VALUES (?, ?, ?) RETURNING id",
+                Long.class, orderId, amount, reason);
     }
 
     public List<Approval> findPending() {

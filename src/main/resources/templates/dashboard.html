@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Safety Gateway</title>
+    <style>
+        body { font-family: sans-serif; margin: 24px; }
+        table { border-collapse: collapse; width: 100%; margin-bottom: 32px; }
+        th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+        form { display: inline; }
+    </style>
+</head>
+<body>
+<h1>Agent Safety Gateway</h1>
+<p th:if="${message}" th:text="${message}"></p>
+
+<h2>Pending approvals</h2>
+<p th:if="${pending.isEmpty()}">Nothing is waiting.</p>
+<table th:unless="${pending.isEmpty()}">
+    <tr><th>#</th><th>Order</th><th>Amount (Rs)</th><th>Reason</th><th>Action</th></tr>
+    <tr th:each="a : ${pending}">
+        <td th:text="${a.id()}"></td>
+        <td th:text="${a.orderId()}"></td>
+        <td th:text="${a.amount()}"></td>
+        <td th:text="${a.reason()}"></td>
+        <td>
+            <form method="post" th:action="@{/dashboard/approvals/{id}/approve(id=${a.id()})}">
+                <button>Approve</button>
+            </form>
+            <form method="post" th:action="@{/dashboard/approvals/{id}/reject(id=${a.id()})}">
+                <button>Reject</button>
+            </form>
+        </td>
+    </tr>
+</table>
+
+<h2>History</h2>
+<table>
+    <tr><th>Time</th><th>Who</th><th>Tool</th><th>Input</th><th>Decision</th><th>Approval</th><th>Result</th></tr>
+    <tr th:each="h : ${history}">
+        <td th:text="${h.time()}"></td>
+        <td th:text="${h.actor()}"></td>
+        <td th:text="${h.tool()}"></td>
+        <td th:text="${h.input()}"></td>
+        <td th:text="${h.decision()}"></td>
+        <td th:text="${h.approvalId()}"></td>
+        <td th:text="${h.result()}"></td>
+    </tr>
+</table>
+</body>
+</html>

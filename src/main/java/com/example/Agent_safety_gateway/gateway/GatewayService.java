@@ -1,15 +1,19 @@
 package com.example.Agent_safety_gateway.gateway;
 
 import com.example.Agent_safety_gateway.approval.ApprovalRepository;
+import com.example.Agent_safety_gateway.audit.AuditRepository;
 import com.example.Agent_safety_gateway.limits.CallLimiter;
 import com.example.Agent_safety_gateway.shop.CustomerOrder;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
+import com.example.Agent_safety_gateway.shop.Refund;
 import com.example.Agent_safety_gateway.shop.RefundRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.function.Supplier;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,9 +28,11 @@ public class GatewayService {
 
     private final ApprovalRepository approvals;
     private final CallLimiter limiter;
+    private final AuditRepository audit;
 
     public GatewayService(PolicyRepository policies, OrderRepository orders, RefundRepository refunds,
-            ApprovalRepository approvals, CallLimiter limiter) {
+            ApprovalRepository approvals, CallLimiter limiter, AuditRepository audit) {
+        this.audit = audit;
         this.limiter = limiter;
         this.approvals = approvals;
         this.policies = policies;
@@ -55,10 +61,23 @@ public class GatewayService {
     @Transactional
     public <T> GatewayResult<T> execute(ToolRequest request, Supplier<T> action) {
         Decision decision = withinLimits(request) ? decide(request) : Decision.STOP;
-        T output = decision == Decision.ALLOW ? action.get() : null;
-        if (decision == Decision.APPROVAL) {
-            save(request);
+        String user = currentUser();
+        String input = String.valueOf(request.arguments());
+
+        T output = null;
+        Long approvalId = null;
+        try {
+            if (decision == Decision.ALLOW) {
+                output = action.get();
+            } else if (decision == Decision.APPROVAL) {
+                approvalId = save(request);
+            }
+        } catch (RuntimeException e) {
+            audit.recordFailure(user, String.valueOf(request.tool()), input, null);
+            throw e;
         }
+        audit.record(user, String.valueOf(request.tool()), input, decision.name(), approvalId,
+                describe(decision, output));
         return new GatewayResult<>(decision, output);
     }
 
@@ -71,10 +90,25 @@ public class GatewayService {
         }
     }
 
-    private void save(ToolRequest request) {
+    private String currentUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth == null ? "anonymous" : auth.getName();
+    }
+
+    private String describe(Decision decision, Object output) {
+        if (decision == Decision.APPROVAL) {
+            return "Waiting for a manager";
+        }
+        if (decision != Decision.ALLOW) {
+            return "Not run";
+        }
+        return output instanceof Refund refund ? "Refund #" + refund.getId() : "Done";
+    }
+
+    private Long save(ToolRequest request) {
         Object reason = request.arguments().get("reason");
         String text = reason == null ? "No reason given" : reason.toString();
-        approvals.create(
+        return approvals.create(
                 Long.valueOf(String.valueOf(request.arguments().get("orderId"))),
                 new BigDecimal(String.valueOf(request.arguments().get("amount"))),
                 text.substring(0, Math.min(text.length(), 255)));
