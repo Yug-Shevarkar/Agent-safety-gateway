@@ -1,5 +1,6 @@
 package com.example.Agent_safety_gateway.gateway;
 
+import com.example.Agent_safety_gateway.approval.ApprovalRepository;
 import com.example.Agent_safety_gateway.shop.CustomerOrder;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
 import com.example.Agent_safety_gateway.shop.RefundRepository;
@@ -20,7 +21,11 @@ public class GatewayService {
     private final OrderRepository orders;
     private final RefundRepository refunds;
 
-    public GatewayService(PolicyRepository policies, OrderRepository orders, RefundRepository refunds) {
+    private final ApprovalRepository approvals;
+
+    public GatewayService(PolicyRepository policies, OrderRepository orders, RefundRepository refunds,
+            ApprovalRepository approvals) {
+        this.approvals = approvals;
         this.policies = policies;
         this.orders = orders;
         this.refunds = refunds;
@@ -48,7 +53,19 @@ public class GatewayService {
     public <T> GatewayResult<T> execute(ToolRequest request, Supplier<T> action) {
         Decision decision = decide(request);
         T output = decision == Decision.ALLOW ? action.get() : null;
+        if (decision == Decision.APPROVAL) {
+            save(request);
+        }
         return new GatewayResult<>(decision, output);
+    }
+
+    private void save(ToolRequest request) {
+        Object reason = request.arguments().get("reason");
+        String text = reason == null ? "No reason given" : reason.toString();
+        approvals.create(
+                Long.valueOf(String.valueOf(request.arguments().get("orderId"))),
+                new BigDecimal(String.valueOf(request.arguments().get("amount"))),
+                text.substring(0, Math.min(text.length(), 255)));
     }
 
     private Decision decideRefund(ToolRequest request) {

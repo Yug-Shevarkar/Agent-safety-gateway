@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -37,7 +38,8 @@ public class SupportTools {
             @ToolParam(description = "Order id") Long orderId,
             @ToolParam(description = "Refund amount in rupees") BigDecimal amount,
             @ToolParam(description = "Reason for the refund") String reason) {
-        return run("refundOrder", Map.of("orderId", orderId, "amount", amount),
+        return run("refundOrder", Map.of("orderId", orderId, "amount", amount,
+                        "reason", Objects.toString(reason, "No reason given")),
                 () -> shop.createRefund(new RefundRequest(orderId, amount, reason)));
     }
 
@@ -65,7 +67,7 @@ public class SupportTools {
     private String message(Decision decision) {
         return switch (decision) {
             case ALLOW -> "Done";
-            case APPROVAL -> "Not done. A manager must approve this first";
+            case APPROVAL -> "Not done. Saved for a manager to approve";
             case BLOCK -> "Not done. This action is not allowed";
         };
     }

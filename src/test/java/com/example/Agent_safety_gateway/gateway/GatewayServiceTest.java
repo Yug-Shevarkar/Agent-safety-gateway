@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.example.Agent_safety_gateway.approval.ApprovalRepository;
 import com.example.Agent_safety_gateway.shop.CustomerOrder;
 import com.example.Agent_safety_gateway.shop.OrderRepository;
 import com.example.Agent_safety_gateway.shop.RefundRepository;
@@ -20,7 +21,8 @@ class GatewayServiceTest {
     private final PolicyRepository policies = mock(PolicyRepository.class);
     private final OrderRepository orders = mock(OrderRepository.class);
     private final RefundRepository refunds = mock(RefundRepository.class);
-    private final GatewayService gateway = new GatewayService(policies, orders, refunds);
+    private final ApprovalRepository approvals = mock(ApprovalRepository.class);
+    private final GatewayService gateway = new GatewayService(policies, orders, refunds, approvals);
 
     @BeforeEach
     void setUp() {
@@ -77,6 +79,13 @@ class GatewayServiceTest {
         assertEquals(Decision.BLOCK, gateway.decide(refund(-5)));
         assertEquals(Decision.BLOCK, gateway.decide(refund("lots")));
         assertEquals(Decision.BLOCK, gateway.decide(new ToolRequest("refundOrder", Map.of("amount", 100))));
+    }
+
+    @Test
+    void savesHeldRefunds() {
+        gateway.execute(refund(8000), () -> null);
+
+        verify(approvals).create(102L, new BigDecimal("8000"), "No reason given");
     }
 
     @Test
